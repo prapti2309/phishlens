@@ -1,0 +1,33 @@
+{
+  "datasets": [
+    {
+      "name": "UCI SMS Spam Collection v.1",
+      "source": "https://archive.ics.uci.edu/ml/datasets/SMS+Spam+Collection",
+      "licence": "CC BY 4.0",
+      "label_mapping": {
+        "ham": 0,
+        "spam": 1
+      }
+    },
+    {
+      "name": "Smishing_Dataset (Combined-Labeled-Dataset.csv)",
+      "source": "https://raw.githubusercontent.com/shaghayegh-hp/Smishing_Dataset/main/Combined-Labeled-Dataset.csv",
+      "licence": "Public GitHub Research Repository",
+      "label_mapping": {
+        "0 (non-smishing/ham)": 0,
+        "1 (smishing/spam)": 1
+      }
+    }
+  ],
+  "before_dedup": 89359,
+  "after_dedup": 73078,
+  "class_distribution": {
+    "legitimate_0": 44910,
+    "phishing_scam_1": 28168
+  },
+  "splits": {
+    "train": 51154,
+    "val": 10962,
+    "test": 10962
+  }
+}
