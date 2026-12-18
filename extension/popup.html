@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>PhishLens</title>
+  <style>
+    body { font-family: Inter, sans-serif; background: #0B0D10; color: #F1F5F9; width: 300px; padding: 14px; margin: 0; }
+    h3 { margin: 0 0 8px 0; font-size: 15px; color: #36D6E5; }
+    p { font-size: 12px; color: #929EAD; margin: 0 0 12px 0; }
+    button { width: 100%; padding: 8px 12px; background: #36D6E5; color: #0B0D10; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; }
+    #result { margin-top: 10px; font-size: 12px; background: #11151B; border: 1px solid #252D37; border-radius: 6px; padding: 8px; display: none; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <h3>PhishLens</h3>
+  <p>Explicitly inspect the current tab URL. No background tracking or browsing history collection.</p>
+  <button id="scanBtn">Inspect Current URL</button>
+  <div id="result"></div>
+  <script src="popup.js"></script>
+</body>
+</html>

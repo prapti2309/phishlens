@@ -1,0 +1,4 @@
+# Copy to .dev.vars for local Wrangler development (never commit .dev.vars)
+BETTER_AUTH_SECRET=replace-with-32-plus-char-random-secret
+BETTER_AUTH_URL=http://127.0.0.1:8787
+RESEND_API_KEY=

@@ -10,7 +10,7 @@ def test_extract_urls_multiple_and_none():
 
 
 def test_inspect_url_ip_and_missing_https():
-    res = inspect_url("http://192.168.1.50/login?verify=1")
+    res = inspect_url("http://8.8.8.8/login?verify=1")
     names = {i.name for i in res.indicators}
     assert "IP-Address Hostname" in names
     assert "Missing HTTPS" in names
@@ -30,3 +30,11 @@ def test_inspect_malformed_url():
     res = inspect_url("http://[::1")
     assert res.is_malformed
     assert res.risk_score >= 60.0
+
+
+def test_inspect_url_private_ip_port_and_credentials():
+    res = inspect_url("http://admin:secret@127.0.0.1:8443/login")
+    names = {i.name for i in res.indicators}
+    assert "Private / Loopback IP Target" in names
+    assert "Embedded Credentials" in names
+    assert "Non-Standard Port" in names

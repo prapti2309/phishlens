@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "PhishLens URL Inspector",
+  "version": "0.1.0",
+  "description": "User-triggered URL phishing & heuristic inspection powered by PhishLens.",
+  "permissions": ["activeTab"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "PhishLens"
+  }
+}

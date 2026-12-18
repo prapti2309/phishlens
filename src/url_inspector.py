@@ -116,14 +116,60 @@ def inspect_url(raw_url: str) -> URLInspectionResult:
             is_malformed=True,
         )
 
-    # 1. IP-address hostname
+    # 1. IP-address hostname & private/loopback SSRF check
     if _is_ip_address(hostname):
+        ip_obj = ipaddress.ip_address(hostname.strip("[]"))
+        if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local:
+            indicators.append(
+                URLIndicator(
+                    name="Private / Loopback IP Target",
+                    description="Points to a private, loopback, or link-local IP address (blocked from resolution).",
+                    severity="strong",
+                    score_contribution=45.0,
+                )
+            )
+        else:
+            indicators.append(
+                URLIndicator(
+                    name="IP-Address Hostname",
+                    description="Uses a raw IP address instead of a domain name, a common phishing evasion technique.",
+                    severity="strong",
+                    score_contribution=40.0,
+                )
+            )
+
+    # 1b. Non-ASCII / Unicode lookalike characters in hostname
+    if any(ord(ch) > 127 for ch in hostname):
         indicators.append(
             URLIndicator(
-                name="IP-Address Hostname",
-                description="Uses a raw IP address instead of a domain name, a common phishing evasion technique.",
+                name="Unicode Lookalike Hostname",
+                description="Contains non-ASCII Unicode characters in the hostname, which can spoof legitimate domains.",
                 severity="strong",
-                score_contribution=40.0,
+                score_contribution=35.0,
+            )
+        )
+
+    # 1c. Embedded credentials or suspicious non-standard port
+    if parsed.username or parsed.password:
+        indicators.append(
+            URLIndicator(
+                name="Embedded Credentials",
+                description="Contains username/password credentials in the URL authority.",
+                severity="strong",
+                score_contribution=35.0,
+            )
+        )
+    try:
+        port = parsed.port
+    except ValueError:
+        port = None
+    if port is not None and port not in (80, 443):
+        indicators.append(
+            URLIndicator(
+                name="Non-Standard Port",
+                description=f"Uses unusual port :{port} instead of standard HTTP/HTTPS ports.",
+                severity="moderate",
+                score_contribution=20.0,
             )
         )
 

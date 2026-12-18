@@ -10,6 +10,7 @@ from src.database import save_analysis
 from src.explainability import generate_explanation
 from src.predict import ModelNotLoadedError, PhishLensPredictor
 from src.preprocessing import validate_input_text
+from src.report_generator import generate_threat_pdf
 from src.risk_scoring import calculate_risk
 from src.schemas import AnalysisResponse
 from src.ui_theme import (
@@ -231,3 +232,11 @@ if analyse_clicked:
     render_section_header("Recommended action")
     for act in explanation.recommended_actions:
         st.markdown(f"- {act}")
+
+    pdf_bytes = generate_threat_pdf(response, report_id=str(response.record_id or "local"))
+    st.download_button(
+        "Download PDF Threat Report",
+        data=pdf_bytes,
+        file_name="phishlens_threat_report.pdf",
+        mime="application/pdf",
+    )

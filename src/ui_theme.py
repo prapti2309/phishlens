@@ -295,7 +295,10 @@ def render_sidebar_status(active_page: str = "Analyse") -> None:
         if user or demo or not auth_enabled:
             st.markdown('<div class="sn-muted" style="font-size:0.7rem; letter-spacing:0.06em; margin:0.4rem 0 0.2rem 0;">WORKSPACE</div>', unsafe_allow_html=True)
             st.page_link("app.py", label="Analyse", icon=":material/shield:")
+            st.page_link("pages/8_Email_Analyzer.py", label="Email Analyzer", icon=":material/mail:")
+            st.page_link("pages/9_QR_Scanner.py", label="QR Scanner", icon=":material/qr_code_scanner:")
             st.page_link("pages/1_History.py", label="History", icon=":material/history:")
+            st.page_link("pages/10_Threat_Analytics.py", label="Threat Analytics", icon=":material/bar_chart:")
             st.page_link("pages/2_Model_Insights.py", label="Model Insights", icon=":material/analytics:")
 
             st.markdown('<div class="sn-muted" style="font-size:0.7rem; letter-spacing:0.06em; margin:0.8rem 0 0.2rem 0;">INFORMATION</div>', unsafe_allow_html=True)
