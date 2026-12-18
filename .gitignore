@@ -16,6 +16,7 @@ data/raw/*
 data/processed/*
 !data/processed/.gitkeep
 models/*.joblib
+!models/phishlens_pipeline.joblib
 
 # Secrets & Environment
 .streamlit/secrets.toml

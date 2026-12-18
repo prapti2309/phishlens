@@ -1,0 +1,46 @@
+name: PhishLens Staging Deployment
+
+on:
+  push:
+    branches:
+      - staging
+
+jobs:
+  verify-and-deploy-staging:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          npm --prefix apps/web ci
+          npm --prefix apps/api ci
+          pip install -r requirements.txt fastapi httpx2
+
+      - name: Run builds and tests
+        run: |
+          npm run build:web
+          npm run typecheck:api
+          npm --prefix apps/api test
+          pytest -q
+
+      - name: Deploy Workers API (Staging)
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: apps/api
+          command: deploy --env staging
+
+      - name: Deploy Frontend to Cloudflare Pages (Staging)
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy apps/web/dist --project-name=phishlens-staging --branch=staging
