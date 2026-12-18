@@ -72,6 +72,24 @@ def _clear_message_input() -> None:
     st.session_state["message_input"] = ""
 
 
+def _load_demo_sample(sample_text: str) -> None:
+    st.session_state["message_input"] = sample_text
+
+
+DEMO_SAMPLES = {
+    "Bank notification": "Your A/c XX1234 is debited by INR 450.00 on 18-12-26 at Coffee Day. Avl Bal INR 12,400.",
+    "Delivery notification": "Your parcel could not be delivered due to incomplete address. Pay ₹15 fee at http://tinyurl.com/pkg99",
+    "OTP message": "Your one-time verification code is 482910. Do not share this OTP with anyone.",
+    "Account verification": "Urgent: Verify your bank account immediately at http://192.168.1.10/login?verify=1 or it will be suspended.",
+}
+
+with st.expander("Explore demo messages (uses real ML model)", expanded=False):
+    d_cols = st.columns(4)
+    for idx, (label, text) in enumerate(DEMO_SAMPLES.items()):
+        with d_cols[idx]:
+            st.button(label, on_click=_load_demo_sample, args=(text,), use_container_width=True)
+
+
 message = st.text_area(
     "Suspicious message",
     key="message_input",

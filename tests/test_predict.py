@@ -60,3 +60,37 @@ def test_production_model_is_expanded_v2():
     assert predictor.metadata.get("dataset_version") == "2.0.0-expanded"
     assert predictor.metadata.get("total_samples") == 73078
     assert predictor.threshold == 0.55
+
+
+def test_compute_metrics_formulas_and_zero_division():
+    import numpy as np
+    from src.train import compute_metrics
+
+    y_true = np.array([0, 0, 1, 1])
+    y_prob = np.array([0.1, 0.2, 0.8, 0.9])
+    m = compute_metrics(y_true, y_prob, threshold=0.5)
+    assert m["accuracy"] == 1.0
+    assert m["precision"] == 1.0
+    assert m["recall"] == 1.0
+    assert m["f1_score"] == 1.0
+    assert m["confusion_matrix"] == {"tn": 2, "fp": 0, "fn": 0, "tp": 2}
+
+    # Zero-division handling when all predictions are negative
+    m_zero = compute_metrics(y_true, np.array([0.1, 0.2, 0.3, 0.4]), threshold=0.9)
+    assert m_zero["precision"] == 0.0
+    assert m_zero["recall"] == 0.0
+    assert m_zero["f1_score"] == 0.0
+
+
+def test_theme_mode_persistence(tmp_path, monkeypatch):
+    import streamlit as st
+    import src.ui_theme as ui_theme
+
+    prefs_file = tmp_path / ".phishlens_prefs.json"
+    monkeypatch.setattr(ui_theme, "_PREFS_PATH", prefs_file)
+    st.session_state.pop("theme_mode", None)
+
+    assert ui_theme.get_theme_mode() == "Dark"
+    for mode in ("Light", "System", "Dark"):
+        ui_theme.set_theme_mode(mode)
+        assert ui_theme.get_theme_mode() == mode

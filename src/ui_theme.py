@@ -7,7 +7,37 @@ from typing import List, Optional
 
 import streamlit as st
 
-from src.config import METADATA_PATH, MODEL_PATH
+from src.config import BASE_DIR, METADATA_PATH, MODEL_PATH
+
+_PREFS_PATH = BASE_DIR / ".phishlens_prefs.json"
+
+
+def get_theme_mode() -> str:
+    """Return persisted theme mode ('Dark', 'Light', or 'System')."""
+    if "theme_mode" in st.session_state:
+        return str(st.session_state["theme_mode"])
+    if _PREFS_PATH.exists():
+        try:
+            data = json.loads(_PREFS_PATH.read_text(encoding="utf-8"))
+            mode = str(data.get("theme_mode", "Dark"))
+            if mode in {"Dark", "Light", "System"}:
+                st.session_state["theme_mode"] = mode
+                return mode
+        except Exception:
+            pass
+    st.session_state["theme_mode"] = "Dark"
+    return "Dark"
+
+
+def set_theme_mode(mode: str) -> None:
+    """Persist theme mode in session_state and local preferences."""
+    if mode not in {"Dark", "Light", "System"}:
+        return
+    st.session_state["theme_mode"] = mode
+    try:
+        _PREFS_PATH.write_text(json.dumps({"theme_mode": mode}), encoding="utf-8")
+    except Exception:
+        pass
 
 
 def get_authoritative_model_version() -> str:
@@ -22,25 +52,55 @@ def get_authoritative_model_version() -> str:
 
 
 def apply_signal_noir_theme() -> None:
-    """Inject Signal Noir 2.0 CSS tokens and component styles."""
+    """Inject Signal Noir CSS tokens for Dark, Light, or System theme."""
+    mode = get_theme_mode()
+    dark_vars = """
+        --bg: #0B0D10;
+        --sidebar: #11151B;
+        --surface: #11151B;
+        --elevated: #171D25;
+        --border: #252D37;
+        --accent: #36D6E5;
+        --accent-fg: #0B0D10;
+        --text: #F1F5F9;
+        --muted: #929EAD;
+        --danger: #F16B75;
+        --danger-bg: rgba(241, 107, 117, 0.14);
+        --warning: #F2B84B;
+        --warning-bg: rgba(242, 184, 75, 0.14);
+        --success: #39C98A;
+        --success-bg: rgba(57, 201, 138, 0.14);
+    """
+    light_vars = """
+        --bg: #F6F8FA;
+        --sidebar: #FFFFFF;
+        --surface: #FFFFFF;
+        --elevated: #FFFFFF;
+        --border: #E2E8F0;
+        --accent: #087F8C;
+        --accent-fg: #FFFFFF;
+        --text: #17212B;
+        --muted: #64748B;
+        --danger: #DC2626;
+        --danger-bg: rgba(220, 38, 38, 0.10);
+        --warning: #D97706;
+        --warning-bg: rgba(217, 119, 6, 0.10);
+        --success: #059669;
+        --success-bg: rgba(5, 150, 105, 0.10);
+    """
+    if mode == "Light":
+        theme_css = f":root {{ {light_vars} }}"
+    elif mode == "System":
+        theme_css = f":root {{ {dark_vars} }} @media (prefers-color-scheme: light) {{ :root {{ {light_vars} }} }}"
+    else:
+        theme_css = f":root {{ {dark_vars} }}"
+
     st.markdown(
         """
         <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
-        :root {
-            --bg: #0B0D10;
-            --sidebar: #10141A;
-            --surface: #151A21;
-            --elevated: #1B222B;
-            --border: #27313B;
-            --accent: #36D6E7;
-            --text: #F3F5F7;
-            --muted: #929BA8;
-            --danger: #FF5C64;
-            --warning: #F4B942;
-            --success: #45C99A;
-        }
+        __THEME_CSS__
 
         html, body, [class*="css"] {
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -50,6 +110,31 @@ def apply_signal_noir_theme() -> None:
 
         .stApp {
             background-color: var(--bg);
+            color: var(--text);
+            overflow-x: hidden;
+        }
+
+        .stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp p, .stApp label, .stApp li, .stApp .stMarkdown {
+            color: var(--text);
+        }
+
+        .stApp ::placeholder {
+            color: var(--muted) !important;
+            opacity: 1 !important;
+        }
+
+        div[data-baseweb="select"] > div,
+        div[data-testid="stExpander"] {
+            background-color: var(--surface) !important;
+            border-color: var(--border) !important;
+            color: var(--text) !important;
+        }
+
+        button[kind="secondary"] {
+            background-color: var(--surface) !important;
+            border: 1px solid var(--border) !important;
+            color: var(--text) !important;
+            min-height: 40px;
         }
 
         section[data-testid="stSidebar"] {
@@ -73,7 +158,7 @@ def apply_signal_noir_theme() -> None:
         /* Primary button */
         button[kind="primary"] {
             background-color: var(--accent) !important;
-            color: #0B0D10 !important;
+            color: var(--accent-fg) !important;
             font-weight: 600 !important;
             border: none !important;
             border-radius: 6px !important;
@@ -126,21 +211,21 @@ def apply_signal_noir_theme() -> None:
         }
 
         .sn-badge-high {
-            background-color: rgba(255, 92, 100, 0.14);
-            color: #FF5C64;
-            border: 1px solid rgba(255, 92, 100, 0.35);
+            background-color: var(--danger-bg);
+            color: var(--danger);
+            border: 1px solid var(--danger);
         }
 
         .sn-badge-caution {
-            background-color: rgba(244, 185, 66, 0.14);
-            color: #F4B942;
-            border: 1px solid rgba(244, 185, 66, 0.35);
+            background-color: var(--warning-bg);
+            color: var(--warning);
+            border: 1px solid var(--warning);
         }
 
         .sn-badge-low {
-            background-color: rgba(69, 201, 154, 0.14);
-            color: #45C99A;
-            border: 1px solid rgba(69, 201, 154, 0.35);
+            background-color: var(--success-bg);
+            color: var(--success);
+            border: 1px solid var(--success);
         }
 
         .sn-bar-track {
@@ -179,7 +264,7 @@ def apply_signal_noir_theme() -> None:
             }
         }
         </style>
-        """,
+        """.replace("__THEME_CSS__", theme_css),
         unsafe_allow_html=True,
     )
 
@@ -219,10 +304,12 @@ def render_sidebar_status(active_page: str = "Analyse") -> None:
             st.markdown('<div class="sn-muted" style="font-size:0.7rem; letter-spacing:0.06em; margin:0.8rem 0 0.2rem 0;">ACCOUNT</div>', unsafe_allow_html=True)
             if user:
                 st.page_link("pages/6_Account.py", label="Account", icon=":material/person:")
+                st.page_link("pages/7_Settings.py", label="Settings", icon=":material/settings:")
                 if st.button("Sign out", use_container_width=True):
                     sign_out()
                     st.rerun()
             else:
+                st.page_link("pages/7_Settings.py", label="Settings", icon=":material/settings:")
                 st.page_link("pages/4_Login.py", label="Login", icon=":material/login:")
                 st.page_link("pages/5_Signup.py", label="Sign up", icon=":material/person_add:")
         else:
@@ -250,7 +337,7 @@ def render_metric_card(label: str, value: str, subtext: Optional[str] = None) ->
         f"""
         <div class="sn-elevated">
             <div class="sn-muted">{label}</div>
-            <div style="font-size:1.35rem; font-weight:600; margin-top:0.2rem; color:#F3F5F7;">{value}</div>
+            <div style="font-size:1.35rem; font-weight:600; margin-top:0.2rem; color:var(--text);">{value}</div>
             {sub_html}
         </div>
         """,

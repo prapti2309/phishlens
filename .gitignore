@@ -19,6 +19,7 @@ models/*.joblib
 .env
 .env.local
 *.env
+.phishlens_prefs.json
 *.pem
 *.key
 *.log

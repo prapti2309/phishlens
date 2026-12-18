@@ -8,6 +8,7 @@ import streamlit as st
 from src.config import METADATA_PATH
 from src.ui_theme import (
     apply_signal_noir_theme,
+    get_theme_mode,
     render_metric_card,
     render_section_header,
     render_sidebar_status,
@@ -70,6 +71,11 @@ col_cm, col_info = st.columns([1.1, 1])
 
 with col_cm:
     render_section_header("Confusion Matrix (Held-Out Test Set)")
+    is_light = get_theme_mode() == "Light"
+    cm_bg = "#FFFFFF" if is_light else "#151A21"
+    cm_paper = "#F6F8FA" if is_light else "#0B0D10"
+    cm_text = "#17212B" if is_light else "#F1F5F9"
+    cm_accent = "#087F8C" if is_light else "#36D6E5"
     fig = go.Figure(
         data=go.Heatmap(
             z=[[cm["tn"], cm["fp"]], [cm["fn"], cm["tp"]]],
@@ -77,14 +83,14 @@ with col_cm:
             y=["Actual Legitimate", "Actual Phishing/Scam"],
             text=[[f"TN: {cm['tn']}", f"FP: {cm['fp']}"], [f"FN: {cm['fn']}", f"TP: {cm['tp']}"]],
             texttemplate="%{text}",
-            colorscale=[[0, "#151A21"], [1, "#36D6E7"]],
+            colorscale=[[0, cm_bg], [1, cm_accent]],
             showscale=False,
         )
     )
     fig.update_layout(
-        paper_bgcolor="#0B0D10",
-        plot_bgcolor="#151A21",
-        font=dict(color="#F3F5F7"),
+        paper_bgcolor=cm_paper,
+        plot_bgcolor=cm_bg,
+        font=dict(color=cm_text),
         height=300,
         margin=dict(l=20, r=20, t=20, b=20),
     )
