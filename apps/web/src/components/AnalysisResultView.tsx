@@ -6,12 +6,20 @@ export interface FeatureSignal {
 }
 
 export interface AnalysisResultData {
-  prediction: string;
+  // Real /api/v1/analyze/text fields
+  label?: string;
   probability?: number;
-  phishing_probability?: number;
-  risk_score: number;
   threshold?: number;
   model_version?: string;
+  text_score?: number | null;
+  url_score?: number | null;
+  combined_score?: number | null;
+  risk_band?: string;
+  suspicious_phrases?: string[];
+  // Legacy / history / email / QR fields
+  prediction?: string;
+  phishing_probability?: number;
+  risk_score?: number;
   extracted_urls?: string[];
   signals?: FeatureSignal[];
   top_features?: FeatureSignal[];
@@ -20,10 +28,21 @@ export interface AnalysisResultData {
 }
 
 export function AnalysisResultView({ result }: { result: AnalysisResultData }) {
-  const isPhish = result.prediction.toLowerCase().includes("phish") || result.risk_score >= 60;
-  const probPct = Math.round(((result.phishing_probability ?? result.probability ?? 0) as number) * 100);
-  const signals = result.signals || result.top_features || [];
-  const score = Math.max(0, Math.min(100, Math.round(result.risk_score ?? 0)));
+  const displayLabel = result.label || result.prediction || "Analysis Complete";
+  const rawScore = result.combined_score ?? result.risk_score ?? result.text_score ?? 0;
+  const score = Math.max(0, Math.min(100, Math.round(Number(rawScore) || 0)));
+  const isPhish =
+    displayLabel.toLowerCase().includes("phish") ||
+    displayLabel.toLowerCase().includes("scam") ||
+    score >= 60;
+  const probPct = Math.round(Number(result.phishing_probability ?? result.probability ?? 0) * 100);
+  const signals = Array.isArray(result.signals)
+    ? result.signals
+    : Array.isArray(result.top_features)
+      ? result.top_features
+      : [];
+  const phrases = Array.isArray(result.suspicious_phrases) ? result.suspicious_phrases : [];
+  const urls = Array.isArray(result.extracted_urls) ? result.extracted_urls : [];
   const radius = 34;
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference * (1 - score / 100);
@@ -46,10 +65,13 @@ export function AnalysisResultView({ result }: { result: AnalysisResultData }) {
           <div style={{ fontSize: 28, fontWeight: 700, color: isPhish ? "var(--danger)" : "var(--safe)" }}>
             {score} / 100
           </div>
+          {result.risk_band && (
+            <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>{result.risk_band}</div>
+          )}
         </div>
         <div style={{ textAlign: "right" }}>
           <span className={`pl-badge ${isPhish ? "pl-badge-danger" : "pl-badge-safe"}`} style={{ fontSize: 13 }}>
-            {result.prediction}
+            {displayLabel}
           </span>
           <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 6 }}>
             ML Probability: {probPct}% · Threshold: {result.threshold ?? 0.55}
@@ -60,19 +82,25 @@ export function AnalysisResultView({ result }: { result: AnalysisResultData }) {
       <div className="pl-grid-2">
         <div className="pl-card">
           <h2 className="pl-card-title">Detection signals</h2>
-          {signals.length === 0 ? (
-            <div style={{ color: "var(--muted)", fontSize: 12 }}>No token-level weights returned.</div>
-          ) : (
+          {signals.length > 0 ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               {signals.slice(0, 6).map((s, idx) => (
                 <div key={idx} className="pl-well" style={{ display: "flex", justifyContent: "space-between", padding: "8px 12px" }}>
                   <span>{s.feature || s.token || "signal"}</span>
                   <strong style={{ color: (s.weight ?? s.contribution ?? 0) >= 0 ? "var(--danger)" : "var(--safe)" }}>
-                    {(s.weight ?? s.contribution ?? 0).toFixed(3)}
+                    {Number(s.weight ?? s.contribution ?? 0).toFixed(3)}
                   </strong>
                 </div>
               ))}
             </div>
+          ) : phrases.length > 0 ? (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+              {phrases.map((p, idx) => (
+                <span key={idx} className="pl-badge pl-badge-warn">{p}</span>
+              ))}
+            </div>
+          ) : (
+            <div style={{ color: "var(--muted)", fontSize: 12 }}>No token-level weights or suspicious phrases returned.</div>
           )}
         </div>
 
@@ -81,9 +109,9 @@ export function AnalysisResultView({ result }: { result: AnalysisResultData }) {
             <h2 className="pl-card-title">Extracted URL &amp; Action</h2>
             <div className="pl-well" style={{ marginBottom: 12 }}>
               <div className="pl-label">Extracted URLs</div>
-              {result.extracted_urls && result.extracted_urls.length > 0 ? (
+              {urls.length > 0 ? (
                 <ul style={{ margin: 0, paddingLeft: 16 }}>
-                  {result.extracted_urls.map((u, i) => (
+                  {urls.map((u, i) => (
                     <li key={i} style={{ wordBreak: "break-all" }}>{u}</li>
                   ))}
                 </ul>
@@ -124,7 +152,7 @@ export function AnalysisResultView({ result }: { result: AnalysisResultData }) {
             <div>
               <h2 className="pl-card-title" style={{ marginBottom: 6 }}>Model &amp; scoring metadata</h2>
               <div style={{ fontSize: 12, color: "var(--muted)" }}>
-                Model: {result.model_version || "v2.0.0"} · Threshold: {result.threshold ?? 0.55}
+                Model: {result.model_version || "2.0.0"} · Threshold: {result.threshold ?? 0.55}
               </div>
               <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 4 }}>
                 ML Probability: {probPct}%
