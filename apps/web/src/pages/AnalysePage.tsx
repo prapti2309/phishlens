@@ -1,45 +1,66 @@
-import { useState } from "react";
-import { MetricCard, PageHeader, RiskBadge } from "../components/ui";
+import { useState, type FormEvent } from "react";
+import { AnalysisResultView, type AnalysisResultData } from "../components/AnalysisResultView";
 import { apiUrl } from "../lib/api";
+import { authClient } from "../lib/authClient";
 
-interface PredictResult {
-  label: string;
-  probability: number;
-  threshold: number;
-  model_version: string;
-  text_score: number;
-  url_score: number | null;
-  combined_score: number;
-  risk_band: string;
-  suspicious_phrases: string[];
-}
+type AnalysisTab = "text" | "email" | "qr";
 
 export function AnalysePage() {
+  const { data: session } = authClient.useSession();
+  const [tab, setTab] = useState<AnalysisTab>("text");
   const [text, setText] = useState("");
+  const [file, setFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<PredictResult | null>(null);
+  const [result, setResult] = useState<AnalysisResultData | null>(null);
 
-  const handleAnalyse = async () => {
-    if (text.trim().length < 3) {
-      setError("Please enter at least 3 characters.");
-      return;
-    }
+  const handleAnalyzeText = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!text.trim()) return;
     setLoading(true);
     setError(null);
     try {
       const res = await fetch(apiUrl("/api/v1/analyze/text"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({ text }),
       });
+      const data = await res.json();
       if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.error || `API returned ${res.status}`);
+        setError(data?.error || "Analysis failed.");
+      } else {
+        setResult(data);
       }
-      setResult(await res.json());
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Analysis failed.");
+    } catch {
+      setError("Unable to reach analysis API.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleAnalyzeFile = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!file) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const endpoint = tab === "email" ? "/api/v1/analyze/email" : "/api/v1/analyze/qr";
+      const res = await fetch(apiUrl(endpoint), {
+        method: "POST",
+        credentials: "include",
+        body: form,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data?.error || "File analysis failed.");
+      } else {
+        setResult(data);
+      }
+    } catch {
+      setError("Unable to reach analysis API.");
     } finally {
       setLoading(false);
     }
@@ -47,63 +68,99 @@ export function AnalysePage() {
 
   return (
     <div>
-      <PageHeader
-        title="Know before you click."
-        subtitle="Understand suspicious messages with explainable machine learning."
-      />
-      <textarea
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        maxLength={10000}
-        rows={6}
-        placeholder="Paste a suspicious message here..."
-        style={{
-          width: "100%",
-          background: "var(--surface)",
-          color: "var(--text)",
-          border: "1px solid var(--border)",
-          borderRadius: 8,
-          padding: "0.75rem",
-          fontFamily: "inherit",
-          fontSize: "0.95rem",
-        }}
-      />
-      <div style={{ display: "flex", justifyContent: "space-between", marginTop: "0.5rem", gap: "0.5rem" }}>
-        <div style={{ display: "flex", gap: "0.5rem" }}>
-          <button className="sn-btn-primary" onClick={handleAnalyse} disabled={loading}>
-            {loading ? "Analysing..." : "Analyse message"}
-          </button>
-          <button className="sn-btn-secondary" onClick={() => { setText(""); setResult(null); setError(null); }}>
-            Clear input
-          </button>
+      <div className="pl-page-header">
+        <div>
+          <h1 className="pl-page-title">Analysis Centre</h1>
+          <p className="pl-page-sub">Inspect suspicious messages, emails, and QR codes with explainable ML.</p>
         </div>
-        <span style={{ color: "var(--muted)", fontSize: "0.8rem" }}>{text.length.toLocaleString()} / 10,000</span>
       </div>
 
-      {error && (
-        <div className="sn-card" style={{ marginTop: "1rem", borderColor: "var(--danger)", color: "var(--danger)" }}>
-          {error}
+      {!session?.user && (
+        <div className="pl-alert pl-alert-warn" style={{ marginBottom: 16 }}>
+          <strong>Demo Mode:</strong> You can run analyses anonymously, but results are not saved to persistent history.
         </div>
       )}
 
-      {result && (
-        <div style={{ marginTop: "1.25rem", display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-          <div className="sn-card" style={{ marginBottom: 0 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
-              <strong style={{ fontSize: "1.1rem" }}>{result.label}</strong>
-              <RiskBadge band={result.risk_band} score={result.combined_score} />
-            </div>
-            <div style={{ color: "var(--muted)", fontSize: "0.82rem", marginTop: "0.4rem" }}>
-              Model v{result.model_version} · Decision threshold {result.threshold}
-            </div>
-          </div>
-          <div className="sn-grid-3">
-            <MetricCard label="ML Probability" value={`${(result.probability * 100).toFixed(1)}%`} subtext="Logistic Regression" />
-            <MetricCard label="URL Heuristic" value={result.url_score !== null ? `${result.url_score}/100` : "No URL"} subtext="Static inspection" />
-            <MetricCard label="Combined Score" value={`${result.combined_score}/100`} subtext={result.risk_band} />
+      <div className="pl-card" style={{ marginBottom: 20 }}>
+        <div style={{ marginBottom: 16 }}>
+          <div className="pl-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "text"}
+              className={`pl-tab ${tab === "text" ? "active" : ""}`}
+              onClick={() => { setTab("text"); setError(null); }}
+            >
+              Text Analysis
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "email"}
+              className={`pl-tab ${tab === "email" ? "active" : ""}`}
+              onClick={() => { setTab("email"); setError(null); setFile(null); }}
+            >
+              Email (.eml)
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "qr"}
+              className={`pl-tab ${tab === "qr" ? "active" : ""}`}
+              onClick={() => { setTab("qr"); setError(null); setFile(null); }}
+            >
+              QR Code
+            </button>
           </div>
         </div>
-      )}
+
+        {error && <div className="pl-alert pl-alert-danger" style={{ marginBottom: 14 }}>{error}</div>}
+
+        {tab === "text" ? (
+          <form onSubmit={handleAnalyzeText}>
+            <label className="pl-label" htmlFor="analyse-text">Suspicious message</label>
+            <textarea
+              id="analyse-text"
+              className="pl-textarea"
+              placeholder="Paste SMS, email body, or chat message..."
+              maxLength={10000}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+            />
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 10 }}>
+              <span style={{ fontSize: 12, color: "var(--muted)" }}>{text.length} / 10,000 characters</span>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button type="button" className="pl-btn" onClick={() => { setText(""); setResult(null); setError(null); }}>
+                  Clear
+                </button>
+                <button type="submit" className="pl-btn pl-btn-primary" disabled={loading || !text.trim()}>
+                  {loading ? "Analysing..." : "Analyse Message"}
+                </button>
+              </div>
+            </div>
+          </form>
+        ) : (
+          <form onSubmit={handleAnalyzeFile}>
+            <label className="pl-label" htmlFor="analyse-file">
+              {tab === "email" ? "Upload .eml file (max 5 MB)" : "Upload QR code image (PNG/JPG, max 5 MB)"}
+            </label>
+            <input
+              id="analyse-file"
+              type="file"
+              accept={tab === "email" ? ".eml,message/rfc822" : "image/png,image/jpeg,image/webp"}
+              className="pl-input"
+              onChange={(e) => setFile(e.target.files?.[0] || null)}
+            />
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 12 }}>
+              <button type="submit" className="pl-btn pl-btn-primary" disabled={loading || !file}>
+                {loading ? "Analysing..." : tab === "email" ? "Analyse Email" : "Scan QR Code"}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+
+      {result && <AnalysisResultView result={result} />}
     </div>
   );
 }

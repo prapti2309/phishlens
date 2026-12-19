@@ -1,42 +1,88 @@
-export type PageId = "dashboard" | "analyse" | "email" | "qr" | "history" | "analytics" | "insights" | "settings" | "about" | "login" | "signup" | "account";
+import { useLocation, useNavigate } from "react-router-dom";
+import { authClient } from "../lib/authClient";
 
-interface SidebarProps {
-  active: PageId;
-  onNavigate: (page: PageId) => void;
-}
-
-const NAV_ITEMS: { id: PageId; label: string }[] = [
-  { id: "dashboard", label: "Overview" },
-  { id: "analyse", label: "Analyse" },
-  { id: "email", label: "Email Analyzer" },
-  { id: "qr", label: "QR Scanner" },
-  { id: "history", label: "History" },
-  { id: "analytics", label: "Threat Analytics" },
-  { id: "insights", label: "Model Insights" },
-  { id: "settings", label: "Settings" },
-  { id: "about", label: "About" },
-  { id: "account", label: "Account" },
-  { id: "login", label: "Login" },
+const NAV_ITEMS: { path: string; label: string }[] = [
+  { path: "/dashboard", label: "Overview" },
+  { path: "/analyse", label: "Analyse" },
+  { path: "/history", label: "Analysis History" },
+  { path: "/reports", label: "Reports" },
+  { path: "/analytics", label: "Analytics" },
+  { path: "/settings", label: "Settings" },
+  { path: "/help", label: "Help & Support" },
 ];
 
-export function Sidebar({ active, onNavigate }: SidebarProps) {
+export function Sidebar() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { data: session } = authClient.useSession();
+  const user = session?.user;
+  const displayName = user?.name || user?.email?.split("@")[0] || "Demo User";
+  const displayEmail = user?.email || "demo@phishlens.local";
+  const initials = displayName
+    .split(" ")
+    .map((p) => p[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+
+  const handleLogout = async () => {
+    try {
+      await authClient.signOut();
+    } catch {
+      // ignore
+    }
+    navigate("/login");
+  };
+
   return (
-    <aside className="sn-sidebar">
-      <div style={{ marginBottom: "1rem", paddingBottom: "0.75rem", borderBottom: "1px solid var(--border)" }}>
-        <div style={{ fontSize: "1.15rem", fontWeight: 700 }}>
-          Phish<span style={{ color: "var(--accent)" }}>Lens</span>
+    <aside className="pl-sidebar">
+      <div>
+        <div className="pl-brand">
+          <div className="pl-brand-badge" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+            </svg>
+          </div>
+          <span className="pl-brand-name">PhishLens</span>
         </div>
-        <div style={{ fontSize: "0.75rem", color: "var(--muted)" }}>Explainable Threat Detection</div>
+
+        <nav className="pl-nav" aria-label="Main navigation">
+          {NAV_ITEMS.map((item) => (
+            <button
+              key={item.path}
+              type="button"
+              className={`pl-nav-item ${location.pathname === item.path ? "active" : ""}`}
+              onClick={() => navigate(item.path)}
+            >
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </nav>
       </div>
-      {NAV_ITEMS.map((item) => (
-        <button
-          key={item.id}
-          className={`sn-nav-btn ${active === item.id ? "active" : ""}`}
-          onClick={() => onNavigate(item.id)}
-        >
-          {item.label}
-        </button>
-      ))}
+
+      <div className="pl-sidebar-footer">
+        <div className="pl-user-chip">
+          <div className="pl-avatar">{initials}</div>
+          <div className="pl-user-meta">
+            <div className="pl-user-name">{displayName}</div>
+            <div className="pl-user-email">{displayEmail}</div>
+          </div>
+        </div>
+        <div className="pl-sidebar-actions">
+          <button type="button" className="pl-btn pl-btn-sm" style={{ flex: 1 }} onClick={() => navigate("/account")}>
+            Account
+          </button>
+          {user ? (
+            <button type="button" className="pl-btn pl-btn-sm" style={{ flex: 1 }} onClick={handleLogout}>
+              Logout
+            </button>
+          ) : (
+            <button type="button" className="pl-btn pl-btn-primary pl-btn-sm" style={{ flex: 1 }} onClick={() => navigate("/login")}>
+              Sign in
+            </button>
+          )}
+        </div>
+      </div>
     </aside>
   );
 }

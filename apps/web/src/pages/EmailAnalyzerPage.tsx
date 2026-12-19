@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { MetricCard, PageHeader, RiskBadge } from "../components/ui";
 import { apiUrl } from "../lib/api";
 
 interface EmailUrl {
@@ -77,10 +76,8 @@ export function EmailAnalyzerPage() {
 
   return (
     <div>
-      <PageHeader
-        title="Email Security Investigation"
-        subtitle="Inspect .eml files or raw email headers, SPF/DKIM/DMARC evidence, sender identity, and embedded URLs."
-      />
+      <h2>Email Security Investigation</h2>
+      <p>Inspect .eml files or raw email headers, SPF/DKIM/DMARC evidence, sender identity, and embedded URLs.</p>
 
       <div className="sn-card">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem", marginBottom: "0.6rem" }}>
@@ -111,17 +108,17 @@ export function EmailAnalyzerPage() {
           <div className="sn-card" style={{ marginBottom: 0 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
               <strong style={{ fontSize: "1.1rem" }}>{result.label}</strong>
-              <RiskBadge band={result.risk_band} score={result.combined_score} />
+              <span>{result.risk_band} · {result.combined_score}/100</span>
             </div>
             <div style={{ color: "var(--muted)", fontSize: "0.82rem", marginTop: "0.35rem" }}>
               ML Probability {(result.probability * 100).toFixed(1)}% · Threshold {result.threshold} · Model v{result.model_version}
             </div>
           </div>
 
-          <div className="sn-grid-3">
-            <MetricCard label="SPF (Header)" value={result.spf.toUpperCase()} subtext="Header-reported" />
-            <MetricCard label="DKIM (Header)" value={result.dkim.toUpperCase()} subtext="Header-reported" />
-            <MetricCard label="DMARC (Header)" value={result.dmarc.toUpperCase()} subtext="Header-reported" />
+          <div>
+            <div>SPF (Header): {result.spf.toUpperCase()}</div>
+            <div>DKIM (Header): {result.dkim.toUpperCase()}</div>
+            <div>DMARC (Header): {result.dmarc.toUpperCase()}</div>
           </div>
 
           <div className="sn-card" style={{ marginBottom: 0 }}>

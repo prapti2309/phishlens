@@ -1,159 +1,166 @@
-import { useCallback, useEffect, useState } from "react";
-import type { PageId } from "../components/Sidebar";
-import { EmptyState, MetricCard, PageHeader, RiskBadge } from "../components/ui";
+import { useEffect, useState } from "react";
 import { apiUrl } from "../lib/api";
-
-interface AnalyticsData {
-  total: number;
-  lowRisk: number;
-  caution: number;
-  highRisk: number;
-}
-
+import { authClient } from "../lib/authClient";
 interface HistoryItem {
-  id: number;
-  inputPreview: string;
-  predictedClass: string;
-  threatScore: number;
-  createdAt: string;
+  id: string;
+  input_preview?: string;
+  message?: string;
+  method?: string;
+  risk_score?: number;
+  prediction?: string;
+  created_at?: string;
 }
 
-interface ModelInfo {
-  model_version: string;
-  model_loaded: boolean;
-  threshold: number;
-  model_type: string;
-}
-
-function bandFromScore(score: number): string {
-  if (score > 59) return "High risk";
-  if (score > 29) return "Caution";
-  return "Low risk";
-}
-
-export function DashboardPage({ onNavigate }: { onNavigate: (page: PageId) => void }) {
-  const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
-  const [history, setHistory] = useState<HistoryItem[]>([]);
-  const [modelInfo, setModelInfo] = useState<ModelInfo | null>(null);
-  const [inferenceHealthy, setInferenceHealthy] = useState<boolean | null>(null);
-  const [authError, setAuthError] = useState<string | null>(null);
+export function DashboardPage({ onNavigate }: { onNavigate: (path: string) => void }) {
+  const { data: session } = authClient.useSession();
+  const [items, setItems] = useState<HistoryItem[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const loadAll = useCallback(async () => {
-    setLoading(true);
-    setAuthError(null);
-    try {
-      const [aRes, hRes, mRes, infRes] = await Promise.all([
-        fetch(apiUrl("/api/v1/analytics"), { credentials: "include" }),
-        fetch(apiUrl("/api/v1/history"), { credentials: "include" }),
-        fetch(apiUrl("/api/v1/model/insights")),
-        fetch(apiUrl("/api/health/inference")),
-      ]);
-
-      if (aRes.status === 401 || hRes.status === 401) {
-        setAuthError("Sign in to view your personal security overview.");
-      } else {
-        if (aRes.ok) setAnalytics(await aRes.json());
-        if (hRes.ok) {
-          const hData = await hRes.json();
-          setHistory((hData.items || []).slice(0, 5));
+  useEffect(() => {
+    let cancelled = false;
+    fetch(apiUrl("/api/v1/history?limit=5"), { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : { items: [] }))
+      .then((data) => {
+        if (!cancelled) {
+          setItems(Array.isArray(data?.items) ? data.items : Array.isArray(data) ? data : []);
         }
-      }
-      if (mRes.ok) setModelInfo(await mRes.json());
-      setInferenceHealthy(infRes.ok);
-    } catch {
-      setInferenceHealthy(false);
-    } finally {
-      setLoading(false);
-    }
+      })
+      .catch(() => {
+        if (!cancelled) setItems([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  useEffect(() => {
-    loadAll();
-  }, [loadAll]);
+  const total = items.length;
+  const phishingCount = items.filter((i) => (i.prediction || "").toLowerCase().includes("phish")).length;
+  const safeCount = total - phishingCount;
+  const avgScore = total > 0 ? Math.round(items.reduce((acc, i) => acc + (i.risk_score ?? 0), 0) / total) : 0;
 
-  const phishingCount = history.filter((h) => h.predictedClass === "Phishing / Scam").length;
-  const legitCount = history.filter((h) => h.predictedClass === "Legitimate").length;
-  const detectionRate =
-    analytics && analytics.total > 0 ? `${((analytics.highRisk / analytics.total) * 100).toFixed(1)}%` : "—";
+  const firstName = session?.user?.name?.split(" ")[0] || "Analyst";
 
   return (
     <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "0.75rem" }}>
-        <PageHeader
-          title="Security Overview"
-          subtitle="Monitor your phishing detection activity and threat exposure."
-        />
-        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-          <span style={{ color: "var(--muted)", fontSize: "0.8rem" }}>{new Date().toLocaleDateString()}</span>
-          <button className="sn-btn-secondary" onClick={loadAll} disabled={loading}>
-            {loading ? "Refreshing..." : "Refresh"}
-          </button>
+      <div className="pl-page-header">
+        <div>
+          <h1 className="pl-page-title">Welcome back, {firstName}</h1>
+          <p className="pl-page-sub">Monitor recent threat detections, risk distribution, and quick scans.</p>
+        </div>
+        <button type="button" className="pl-btn pl-btn-primary" onClick={() => onNavigate("/analyse")}>
+          Analyse Something
+        </button>
+      </div>
+
+      <div className="pl-grid-4" style={{ marginBottom: 20 }}>
+        <div className="pl-card">
+          <div className="pl-label">Recent Analyses</div>
+          <div style={{ fontSize: 24, fontWeight: 700 }}>{loading ? "—" : total}</div>
+        </div>
+        <div className="pl-card">
+          <div className="pl-label">Phishing Detected</div>
+          <div style={{ fontSize: 24, fontWeight: 700, color: "var(--danger)" }}>{loading ? "—" : phishingCount}</div>
+        </div>
+        <div className="pl-card">
+          <div className="pl-label">Legitimate</div>
+          <div style={{ fontSize: 24, fontWeight: 700, color: "var(--safe)" }}>{loading ? "—" : safeCount}</div>
+        </div>
+        <div className="pl-card">
+          <div className="pl-label">Average Risk Score</div>
+          <div style={{ fontSize: 24, fontWeight: 700 }}>{loading ? "—" : `${avgScore}/100`}</div>
         </div>
       </div>
 
-      {authError && <EmptyState message={authError} />}
-
-      <div className="sn-grid-4" style={{ marginBottom: "1rem" }}>
-        <MetricCard label="Total Analyses" value={analytics ? String(analytics.total) : "—"} subtext="All-time user records" />
-        <MetricCard label="Phishing Detected" value={analytics ? String(phishingCount) : "—"} subtext="Recent sample" />
-        <MetricCard label="Legitimate Messages" value={analytics ? String(legitCount) : "—"} subtext="Recent sample" />
-        <MetricCard label="High-Risk Rate" value={detectionRate} subtext="Score > 59/100" />
-      </div>
-
-      <div className="sn-grid-2" style={{ marginBottom: "1rem" }}>
-        <div className="sn-card" style={{ marginBottom: 0 }}>
-          <div style={{ fontWeight: 600, marginBottom: "0.6rem" }}>Quick Analysis</div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
-            <button className="sn-btn-primary" onClick={() => onNavigate("analyse")}>Analyse Message</button>
-            <button className="sn-btn-secondary" onClick={() => onNavigate("email")}>Email Analyzer</button>
-            <button className="sn-btn-secondary" onClick={() => onNavigate("qr")}>QR Scanner</button>
+      <div className="pl-grid-2">
+        <div className="pl-card">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+            <h2 className="pl-card-title" style={{ margin: 0 }}>Recent analyses</h2>
+            <button type="button" className="pl-btn pl-btn-sm" onClick={() => onNavigate("/history")}>
+              View all
+            </button>
           </div>
-        </div>
-
-        <div className="sn-card" style={{ marginBottom: 0 }}>
-          <div style={{ fontWeight: 600, marginBottom: "0.4rem" }}>Model Health</div>
-          <div style={{ fontSize: "0.85rem", color: "var(--muted)" }}>
-            Inference:{" "}
-            <strong style={{ color: inferenceHealthy ? "var(--success)" : "var(--danger)" }}>
-              {inferenceHealthy === null ? "Checking..." : inferenceHealthy ? "Healthy" : "Unavailable"}
-            </strong>
-          </div>
-          <div style={{ fontSize: "0.85rem", color: "var(--muted)", marginTop: "0.25rem" }}>
-            {modelInfo
-              ? `${modelInfo.model_type} · v${modelInfo.model_version} · Threshold ${modelInfo.threshold}`
-              : "Model metadata unavailable"}
-          </div>
-        </div>
-      </div>
-
-      <div className="sn-card">
-        <div style={{ fontWeight: 600, marginBottom: "0.6rem" }}>Recent Activity</div>
-        {history.length === 0 ? (
-          <div style={{ color: "var(--muted)", fontSize: "0.85rem" }}>No recent analyses recorded.</div>
-        ) : (
-          history.map((item) => (
-            <div
-              key={item.id}
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                padding: "0.5rem 0",
-                borderTop: "1px solid var(--border)",
-                gap: "0.5rem",
-              }}
-            >
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: "0.88rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                  {item.inputPreview}
-                </div>
-                <div style={{ fontSize: "0.75rem", color: "var(--muted)" }}>{item.createdAt}</div>
-              </div>
-              <RiskBadge band={bandFromScore(item.threatScore)} score={item.threatScore} />
+          {loading ? (
+            <div style={{ color: "var(--muted)" }}>Loading recent analyses...</div>
+          ) : items.length === 0 ? (
+            <div className="pl-well" style={{ color: "var(--muted)" }}>
+              No saved analyses yet. Run a scan in Analyse to see results here.
             </div>
-          ))
-        )}
+          ) : (
+            <div className="pl-table-wrap">
+              <table className="pl-table">
+                <thead>
+                  <tr>
+                    <th>Input</th>
+                    <th>Score</th>
+                    <th>Verdict</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((item) => {
+                    const isPhish = (item.prediction || "").toLowerCase().includes("phish");
+                    return (
+                      <tr key={item.id}>
+                        <td style={{ maxWidth: 220, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          {item.input_preview || item.message || "Analysis record"}
+                        </td>
+                        <td>{item.risk_score ?? 0}</td>
+                        <td>
+                          <span className={`pl-badge ${isPhish ? "pl-badge-danger" : "pl-badge-safe"}`}>
+                            {isPhish ? "Phishing" : "Legitimate"}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          <div className="pl-card">
+            <h2 className="pl-card-title">Threat distribution</h2>
+            <div className="pl-well">
+              <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8, fontSize: 12 }}>
+                <span style={{ color: "var(--danger)" }}>Phishing ({phishingCount})</span>
+                <span style={{ color: "var(--safe)" }}>Legitimate ({safeCount})</span>
+              </div>
+              <div style={{ height: 10, borderRadius: 999, background: "var(--surface-elevated)", overflow: "hidden", display: "flex" }}>
+                <div
+                  style={{
+                    width: total > 0 ? `${(phishingCount / total) * 100}%` : "0%",
+                    background: "var(--danger)",
+                  }}
+                />
+                <div
+                  style={{
+                    width: total > 0 ? `${(safeCount / total) * 100}%` : "0%",
+                    background: "var(--safe)",
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="pl-card">
+            <h2 className="pl-card-title">Quick analysis</h2>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              <button type="button" className="pl-btn" onClick={() => onNavigate("/analyse")}>
+                Text Message
+              </button>
+              <button type="button" className="pl-btn" onClick={() => onNavigate("/analyse")}>
+                Email (.eml)
+              </button>
+              <button type="button" className="pl-btn" onClick={() => onNavigate("/analyse")}>
+                QR Code
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );

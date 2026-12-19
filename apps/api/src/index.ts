@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { createAuth } from "./auth";
-import { createUserFeedback, deleteUserAccountData, deleteUserAnalysis, listUserAnalyses } from "./db/repository";
+import { createAnalysisRecord, createUserFeedback, deleteUserAccountData, deleteUserAnalysis, listUserAnalyses } from "./db/repository";
 
 export interface Env {
   ENVIRONMENT: string;
@@ -20,13 +20,35 @@ const app = new Hono<{ Bindings: Env }>();
 app.use("*", async (c, next) => {
   const reqId = crypto.randomUUID();
   c.header("X-Request-Id", reqId);
+  c.header("X-Content-Type-Options", "nosniff");
+  c.header("X-Frame-Options", "DENY");
+  c.header("Referrer-Policy", "strict-origin-when-cross-origin");
+  c.header("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   await next();
 });
 
+async function checkRateLimit(c: any, prefix: string, limit = 30): Promise<"ok" | "limited" | "unavailable"> {
+  const envName = c.env.ENVIRONMENT || "development";
+  if (!c.env.CACHE) {
+    return envName === "test" || envName === "development" ? "ok" : "unavailable";
+  }
+  try {
+    const ip = c.req.header("cf-connecting-ip") || "anonymous";
+    const key = `rl:${prefix}:${ip}`;
+    const current = Number((await c.env.CACHE.get(key)) || "0");
+    if (current >= limit) return "limited";
+    await c.env.CACHE.put(key, String(current + 1), { expirationTtl: 60 });
+    return "ok";
+  } catch {
+    return "unavailable";
+  }
+}
+
 app.use("/api/*", async (c, next) => {
-  const origin = c.env.ALLOWED_ORIGIN || "http://localhost:5173";
+  const envName = c.env.ENVIRONMENT || "development";
+  const origin = c.env.ALLOWED_ORIGIN || (envName === "development" || envName === "test" ? "http://localhost:5173" : "");
   const handler = cors({
-    origin,
+    origin: origin || [],
     credentials: true,
     allowMethods: ["GET", "POST", "DELETE", "OPTIONS"],
     allowHeaders: ["Content-Type", "Authorization"],
@@ -34,7 +56,12 @@ app.use("/api/*", async (c, next) => {
   return handler(c, next);
 });
 
-app.on(["GET", "POST"], "/api/auth/*", (c) => {
+app.on(["GET", "POST"], "/api/auth/*", async (c) => {
+  if (c.req.method === "POST") {
+    const rl = await checkRateLimit(c, "auth", 20);
+    if (rl === "limited") return c.json({ error: "Too many authentication requests." }, 429);
+    if (rl === "unavailable") return c.json({ error: "Rate limiter unavailable." }, 503);
+  }
   if (!c.env.DB) {
     return c.json({ error: "Database not configured." }, 503);
   }
@@ -120,8 +147,9 @@ app.get("/api/v1/reports/:key", async (c) => {
   }
   const obj = await c.env.REPORTS_BUCKET.get(key);
   if (!obj) return c.json({ error: "Not found" }, 404);
+  const safeName = key.replace(/[^a-zA-Z0-9._-]/g, "_");
   return new Response(obj.body, {
-    headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${key}"` },
+    headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${safeName}"` },
   });
 });
 
@@ -162,10 +190,19 @@ app.delete("/api/v1/reports/:key", async (c) => {
 });
 
 app.post("/api/v1/analyze/email", async (c) => {
+  const rl = await checkRateLimit(c, "analyze", 30);
+  if (rl === "limited") return c.json({ error: "Rate limit exceeded." }, 429);
+  if (rl === "unavailable") return c.json({ error: "Rate limiter unavailable." }, 503);
+  const cl = Number(c.req.header("content-length") || "0");
+  if (cl > 5 * 1024 * 1024) return c.json({ error: "Request body exceeds 5 MB limit." }, 413);
   const baseUrl = c.env.INFERENCE_URL;
   if (!baseUrl) return c.json({ error: "Inference service not configured." }, 503);
   const form = await c.req.formData().catch(() => null);
-  if (!form || !form.get("file")) return c.json({ error: "Missing .eml file." }, 400);
+  const file = form?.get("file") as File | null;
+  if (!file) return c.json({ error: "Missing .eml file." }, 400);
+  if (file.size === 0) return c.json({ error: "Empty file." }, 400);
+  if (file.size > 5 * 1024 * 1024) return c.json({ error: "File exceeds 5 MB limit." }, 413);
+  if (!file.name.toLowerCase().endsWith(".eml")) return c.json({ error: "Only .eml files are allowed." }, 400);
   try {
     const resp = await fetch(`${baseUrl.replace(/\/$/, "")}/internal/v1/email`, {
       method: "POST",
@@ -179,10 +216,19 @@ app.post("/api/v1/analyze/email", async (c) => {
 });
 
 app.post("/api/v1/analyze/qr", async (c) => {
+  const rl = await checkRateLimit(c, "analyze", 30);
+  if (rl === "limited") return c.json({ error: "Rate limit exceeded." }, 429);
+  if (rl === "unavailable") return c.json({ error: "Rate limiter unavailable." }, 503);
+  const cl = Number(c.req.header("content-length") || "0");
+  if (cl > 5 * 1024 * 1024) return c.json({ error: "Request body exceeds 5 MB limit." }, 413);
   const baseUrl = c.env.INFERENCE_URL;
   if (!baseUrl) return c.json({ error: "Inference service not configured." }, 503);
   const form = await c.req.formData().catch(() => null);
-  if (!form || !form.get("file")) return c.json({ error: "Missing QR image." }, 400);
+  const file = form?.get("file") as File | null;
+  if (!file) return c.json({ error: "Missing QR image." }, 400);
+  if (file.size === 0) return c.json({ error: "Empty image." }, 400);
+  if (file.size > 5 * 1024 * 1024) return c.json({ error: "Image exceeds 5 MB limit." }, 413);
+  if (!/\.(png|jpg|jpeg|webp)$/i.test(file.name)) return c.json({ error: "Unsupported image extension." }, 400);
   try {
     const resp = await fetch(`${baseUrl.replace(/\/$/, "")}/internal/v1/qr`, {
       method: "POST",
@@ -250,6 +296,9 @@ app.get("/api/health/database", async (c) => {
 });
 
 async function handleAnalyzeText(c: any) {
+  const rl = await checkRateLimit(c, "analyze", 30);
+  if (rl === "limited") return c.json({ error: "Rate limit exceeded. Please wait a minute." }, 429);
+  if (rl === "unavailable") return c.json({ error: "Rate limiter unavailable." }, 503);
   const body = (await c.req.json().catch(() => ({}))) as { text?: string };
   const text = typeof body.text === "string" ? body.text.trim() : "";
   if (text.length < 3 || text.length > 10000) {
@@ -266,7 +315,22 @@ async function handleAnalyzeText(c: any) {
       body: JSON.stringify({ text }),
       signal: AbortSignal.timeout(10000),
     });
-    const data = await resp.json();
+    const data = (await resp.json()) as any;
+    if (resp.ok && c.env.DB) {
+      const u = await requireSessionUser(c).catch(() => null);
+      if (u) {
+        await createAnalysisRecord(c.env.DB, u.id, {
+          inputType: "text",
+          inputPreview: text.slice(0, 140),
+          predictedClass: String(data.label || "Unknown"),
+          confidence: Number(data.probability || 0),
+          threatScore: Number(data.combined_score || 0),
+          modelVersion: String(data.model_version || "2.0.0"),
+          analysisResult: JSON.stringify(data),
+          createdAt: new Date().toISOString(),
+        }).catch(() => null);
+      }
+    }
     return c.json(data, resp.status as 200);
   } catch {
     return c.json({ error: "Inference service unavailable." }, 503);

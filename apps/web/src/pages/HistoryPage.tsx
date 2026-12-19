@@ -1,198 +1,210 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { EmptyState, MetricCard, PageHeader, RiskBadge } from "../components/ui";
+import { useEffect, useState } from "react";
+import { AnalysisResultView, type AnalysisResultData } from "../components/AnalysisResultView";
 import { apiUrl } from "../lib/api";
 
-interface HistoryItem {
-  id: number;
-  inputType: string;
-  inputPreview: string;
-  predictedClass: string;
-  confidence: number;
-  threatScore: number;
-  modelVersion: string;
-  analysisResult: string;
-  createdAt: string;
-}
-
-function bandFromScore(score: number): string {
-  if (score > 59) return "High risk";
-  if (score > 29) return "Caution";
-  return "Low risk";
+interface HistoryRecord {
+  id: string;
+  created_at?: string;
+  input_preview?: string;
+  message?: string;
+  method?: string;
+  risk_score?: number;
+  prediction?: string;
+  probability?: number;
+  phishing_probability?: number;
+  threshold?: number;
+  model_version?: string;
+  extracted_urls?: string[];
+  signals?: AnalysisResultData["signals"];
+  top_features?: AnalysisResultData["top_features"];
+  recommended_action?: string;
 }
 
 export function HistoryPage() {
-  const [items, setItems] = useState<HistoryItem[]>([]);
+  const [items, setItems] = useState<HistoryRecord[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [clsFilter, setClsFilter] = useState("All");
-  const [riskFilter, setRiskFilter] = useState("All");
+  const [verdictFilter, setVerdictFilter] = useState("all");
+  const [methodFilter, setMethodFilter] = useState("all");
   const [sortOrder, setSortOrder] = useState<"newest" | "oldest">("newest");
-  const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState<HistoryItem | null>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
-  const [reportStatus, setReportStatus] = useState<string | null>(null);
-  const pageSize = 10;
+  const [selected, setSelected] = useState<AnalysisResultData | null>(null);
 
-  const load = useCallback(async () => {
+  const loadHistory = () => {
     setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(apiUrl("/api/v1/history"), { credentials: "include" });
-      if (res.status === 401) throw new Error("Sign in to access your Investigation Centre.");
-      if (!res.ok) throw new Error(`API returned ${res.status}`);
-      const data = await res.json();
-      setItems(data.items || []);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load investigations.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    fetch(apiUrl("/api/v1/history"), { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : { items: [] }))
+      .then((data) => {
+        setItems(Array.isArray(data?.items) ? data.items : Array.isArray(data) ? data : []);
+      })
+      .catch(() => setItems([]))
+      .finally(() => setLoading(false));
+  };
 
   useEffect(() => {
-    load();
-  }, [load]);
+    loadHistory();
+  }, []);
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const list = items.filter((item) => {
-      if (q && !item.inputPreview.toLowerCase().includes(q)) return false;
-      if (clsFilter !== "All" && item.predictedClass !== clsFilter) return false;
-      if (riskFilter !== "All" && bandFromScore(item.threatScore) !== riskFilter) return false;
-      return true;
+  const handleOpen = async (item: HistoryRecord) => {
+    try {
+      const res = await fetch(apiUrl(`/api/v1/history/${item.id}`), { credentials: "include" });
+      if (res.ok) {
+        const detail = await res.json();
+        setSelected({
+          prediction: detail.prediction || item.prediction || "Unknown",
+          risk_score: detail.risk_score ?? item.risk_score ?? 0,
+          probability: detail.probability ?? item.probability,
+          phishing_probability: detail.phishing_probability ?? item.phishing_probability,
+          threshold: detail.threshold ?? item.threshold,
+          model_version: detail.model_version ?? item.model_version,
+          extracted_urls: detail.extracted_urls ?? item.extracted_urls,
+          signals: detail.signals ?? item.signals,
+          top_features: detail.top_features ?? item.top_features,
+          recommended_action: detail.recommended_action ?? item.recommended_action,
+        });
+        return;
+      }
+    } catch {
+      // fallback to row data
+    }
+    setSelected({
+      prediction: item.prediction || "Unknown",
+      risk_score: item.risk_score ?? 0,
+      probability: item.probability,
+      phishing_probability: item.phishing_probability,
+      threshold: item.threshold,
+      model_version: item.model_version,
+      extracted_urls: item.extracted_urls,
+      signals: item.signals,
+      top_features: item.top_features,
+      recommended_action: item.recommended_action,
     });
-    return sortOrder === "oldest" ? [...list].reverse() : list;
-  }, [items, search, clsFilter, riskFilter, sortOrder]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const paged = filtered.slice((page - 1) * pageSize, page * pageSize);
-
-  const handleDelete = async (id: number) => {
-    await fetch(apiUrl(`/api/v1/history/${id}`), { method: "DELETE", credentials: "include" });
-    setConfirmDeleteId(null);
-    if (selected?.id === id) setSelected(null);
-    load();
   };
 
-  const handleGeneratePdf = async (item: HistoryItem) => {
-    setReportStatus("Generating PDF...");
-    try {
-      const res = await fetch(apiUrl("/api/v1/reports/generate"), {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: item.inputPreview }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Report generation failed.");
-      setReportStatus(`Report ready: ${data.key}`);
-    } catch (err) {
-      setReportStatus(err instanceof Error ? err.message : "Report unavailable.");
+  const handleDelete = async (id: string) => {
+    const res = await fetch(apiUrl(`/api/v1/history/${id}`), {
+      method: "DELETE",
+      credentials: "include",
+    });
+    if (res.ok) {
+      setItems((prev) => prev.filter((item) => item.id !== id));
     }
   };
 
-  const phishingCount = items.filter((i) => i.predictedClass === "Phishing / Scam").length;
-  const legitCount = items.filter((i) => i.predictedClass === "Legitimate").length;
-  const highRiskCount = items.filter((i) => i.threatScore > 59).length;
+  const filtered = items
+    .filter((item) => {
+      const text = (item.input_preview || item.message || "").toLowerCase();
+      if (search && !text.includes(search.toLowerCase())) return false;
+      const verdict = (item.prediction || "").toLowerCase();
+      if (verdictFilter === "phishing" && !verdict.includes("phish")) return false;
+      if (verdictFilter === "legitimate" && verdict.includes("phish")) return false;
+      if (methodFilter !== "all" && (item.method || "text").toLowerCase() !== methodFilter) return false;
+      return true;
+    })
+    .sort((a, b) => {
+      const ta = new Date(a.created_at || 0).getTime();
+      const tb = new Date(b.created_at || 0).getTime();
+      return sortOrder === "newest" ? tb - ta : ta - tb;
+    });
 
   return (
     <div>
-      <PageHeader
-        title="Investigation Centre"
-        subtitle="Review, search and investigate your previous security analyses."
-      />
-
-      <div className="sn-grid-4" style={{ marginBottom: "1rem" }}>
-        <MetricCard label="Total Investigations" value={String(items.length)} />
-        <MetricCard label="Phishing Detections" value={String(phishingCount)} />
-        <MetricCard label="Legitimate Messages" value={String(legitCount)} />
-        <MetricCard label="High-Risk" value={String(highRiskCount)} />
-      </div>
-
-      <div className="sn-card" style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center" }}>
-        <input
-          type="text"
-          placeholder="Search message preview..."
-          value={search}
-          onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-          style={{ flex: "1 1 200px", padding: "0.5rem", background: "var(--elevated)", color: "var(--text)", border: "1px solid var(--border)", borderRadius: 6 }}
-        />
-        <select value={clsFilter} onChange={(e) => { setClsFilter(e.target.value); setPage(1); }} style={{ padding: "0.5rem", background: "var(--elevated)", color: "var(--text)", border: "1px solid var(--border)", borderRadius: 6 }}>
-          <option value="All">All classes</option>
-          <option value="Phishing / Scam">Phishing / Scam</option>
-          <option value="Legitimate">Legitimate</option>
-        </select>
-        <select value={riskFilter} onChange={(e) => { setRiskFilter(e.target.value); setPage(1); }} style={{ padding: "0.5rem", background: "var(--elevated)", color: "var(--text)", border: "1px solid var(--border)", borderRadius: 6 }}>
-          <option value="All">All risk levels</option>
-          <option value="High risk">High risk</option>
-          <option value="Caution">Caution</option>
-          <option value="Low risk">Low risk</option>
-        </select>
-        <select value={sortOrder} onChange={(e) => setSortOrder(e.target.value as "newest" | "oldest")} style={{ padding: "0.5rem", background: "var(--elevated)", color: "var(--text)", border: "1px solid var(--border)", borderRadius: 6 }}>
-          <option value="newest">Newest first</option>
-          <option value="oldest">Oldest first</option>
-        </select>
-        <button className="sn-btn-secondary" onClick={() => { setSearch(""); setClsFilter("All"); setRiskFilter("All"); setPage(1); }}>
-          Clear filters
-        </button>
-      </div>
-
-      {loading && <div className="sn-card">Loading investigations...</div>}
-      {error && <EmptyState message={error} />}
-      {!loading && !error && paged.length === 0 && (
-        <EmptyState message="No investigations match your current filters." />
-      )}
-
-      {!loading && !error && paged.map((item) => (
-        <div key={item.id} className="sn-card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "0.5rem" }}>
-          <div style={{ minWidth: 0, flex: "1 1 260px", cursor: "pointer" }} onClick={() => setSelected(item)}>
-            <div style={{ fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-              {item.inputPreview}
-            </div>
-            <div style={{ color: "var(--muted)", fontSize: "0.78rem", marginTop: "0.2rem" }}>
-              {item.predictedClass} · ML {(item.confidence * 100).toFixed(1)}% · {item.createdAt}
-            </div>
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-            <RiskBadge band={bandFromScore(item.threatScore)} score={item.threatScore} />
-            <button className="sn-btn-secondary" onClick={() => setSelected(item)}>Inspect</button>
-            {confirmDeleteId === item.id ? (
-              <>
-                <button className="sn-btn-primary" onClick={() => handleDelete(item.id)}>Confirm</button>
-                <button className="sn-btn-secondary" onClick={() => setConfirmDeleteId(null)}>Cancel</button>
-              </>
-            ) : (
-              <button className="sn-btn-secondary" onClick={() => setConfirmDeleteId(item.id)}>Delete</button>
-            )}
-          </div>
+      <div className="pl-page-header">
+        <div>
+          <h1 className="pl-page-title">Analysis History</h1>
+          <p className="pl-page-sub">Search, filter, and manage your saved threat investigations.</p>
         </div>
-      ))}
-
-      {filtered.length > pageSize && (
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "0.75rem" }}>
-          <button className="sn-btn-secondary" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Previous</button>
-          <span style={{ color: "var(--muted)", fontSize: "0.85rem" }}>Page {page} of {totalPages} ({filtered.length} records)</span>
-          <button className="sn-btn-secondary" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>Next</button>
-        </div>
-      )}
+        {selected && (
+          <button type="button" className="pl-btn" onClick={() => setSelected(null)}>
+            Close detail
+          </button>
+        )}
+      </div>
 
       {selected && (
-        <div className="sn-card" style={{ marginTop: "1rem", borderColor: "var(--accent)" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <strong>Investigation #{selected.id}</strong>
-            <button className="sn-btn-secondary" onClick={() => setSelected(null)}>Close</button>
-          </div>
-          <div style={{ color: "var(--muted)", fontSize: "0.82rem", margin: "0.4rem 0" }}>
-            {selected.predictedClass} · ML {(selected.confidence * 100).toFixed(1)}% · Risk {selected.threatScore}/100 · Model v{selected.modelVersion}
-          </div>
-          <div style={{ whiteSpace: "pre-wrap", padding: "0.6rem", background: "var(--elevated)", borderRadius: 6, marginBottom: "0.6rem" }}>
-            {selected.inputPreview}
-          </div>
-          <button className="sn-btn-primary" onClick={() => handleGeneratePdf(selected)}>Generate PDF Report</button>
-          {reportStatus && <div style={{ color: "var(--muted)", fontSize: "0.82rem", marginTop: "0.4rem" }}>{reportStatus}</div>}
+        <div style={{ marginBottom: 20 }}>
+          <AnalysisResultView result={selected} />
         </div>
       )}
+
+      <div className="pl-card" style={{ marginBottom: 16 }}>
+        <div className="pl-grid-4">
+          <input
+            type="text"
+            className="pl-input"
+            placeholder="Search messages..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <select className="pl-select" value={verdictFilter} onChange={(e) => setVerdictFilter(e.target.value)}>
+            <option value="all">All verdicts</option>
+            <option value="phishing">Phishing</option>
+            <option value="legitimate">Legitimate</option>
+          </select>
+          <select className="pl-select" value={methodFilter} onChange={(e) => setMethodFilter(e.target.value)}>
+            <option value="all">All methods</option>
+            <option value="text">Text</option>
+            <option value="email">Email</option>
+            <option value="qr">QR</option>
+          </select>
+          <select className="pl-select" value={sortOrder} onChange={(e) => setSortOrder(e.target.value as "newest" | "oldest")}>
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+          </select>
+        </div>
+      </div>
+
+      <div className="pl-card">
+        {loading ? (
+          <div style={{ color: "var(--muted)" }}>Loading history...</div>
+        ) : filtered.length === 0 ? (
+          <div className="pl-well" style={{ color: "var(--muted)" }}>No matching analysis records found.</div>
+        ) : (
+          <div className="pl-table-wrap">
+            <table className="pl-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Input summary</th>
+                  <th>Method</th>
+                  <th>Score</th>
+                  <th>Verdict</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((item) => {
+                  const isPhish = (item.prediction || "").toLowerCase().includes("phish");
+                  return (
+                    <tr key={item.id}>
+                      <td style={{ whiteSpace: "nowrap", color: "var(--muted)" }}>
+                        {item.created_at ? new Date(item.created_at).toLocaleDateString() : "—"}
+                      </td>
+                      <td style={{ maxWidth: 280, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {item.input_preview || item.message || "—"}
+                      </td>
+                      <td style={{ textTransform: "uppercase", fontSize: 12 }}>{item.method || "text"}</td>
+                      <td>{item.risk_score ?? 0}</td>
+                      <td>
+                        <span className={`pl-badge ${isPhish ? "pl-badge-danger" : "pl-badge-safe"}`}>
+                          {isPhish ? "Phishing" : "Legitimate"}
+                        </span>
+                      </td>
+                      <td style={{ display: "flex", gap: 6 }}>
+                        <button type="button" className="pl-btn pl-btn-sm" onClick={() => handleOpen(item)}>
+                          Open
+                        </button>
+                        <button type="button" className="pl-btn pl-btn-danger pl-btn-sm" onClick={() => handleDelete(item.id)}>
+                          Delete
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
