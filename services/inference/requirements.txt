@@ -8,3 +8,5 @@ tldextract==5.4.0
 pydantic>=2.7.0
 opencv-python-headless==5.1.0.95
 pillow==13.0.0
+fpdf2==2.9.0
+python-multipart==0.0.36
