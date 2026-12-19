@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { EmptyState, MetricCard, PageHeader, RiskBadge } from "../components/ui";
+import { apiUrl } from "../lib/api";
 
 interface HistoryItem {
   id: number;
@@ -37,7 +38,7 @@ export function HistoryPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/v1/history", { credentials: "include" });
+      const res = await fetch(apiUrl("/api/v1/history"), { credentials: "include" });
       if (res.status === 401) throw new Error("Sign in to access your Investigation Centre.");
       if (!res.ok) throw new Error(`API returned ${res.status}`);
       const data = await res.json();
@@ -68,7 +69,7 @@ export function HistoryPage() {
   const paged = filtered.slice((page - 1) * pageSize, page * pageSize);
 
   const handleDelete = async (id: number) => {
-    await fetch(`/api/v1/history/${id}`, { method: "DELETE", credentials: "include" });
+    await fetch(apiUrl(`/api/v1/history/${id}`), { method: "DELETE", credentials: "include" });
     setConfirmDeleteId(null);
     if (selected?.id === id) setSelected(null);
     load();
@@ -77,7 +78,7 @@ export function HistoryPage() {
   const handleGeneratePdf = async (item: HistoryItem) => {
     setReportStatus("Generating PDF...");
     try {
-      const res = await fetch("/api/v1/reports/generate", {
+      const res = await fetch(apiUrl("/api/v1/reports/generate"), {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },

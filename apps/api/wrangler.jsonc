@@ -17,61 +17,34 @@
       "migrations_dir": "../../migrations/d1"
     }
   ],
-  "r2_buckets": [
-    {
-      "binding": "REPORTS_BUCKET",
-      "bucket_name": "phishlens-reports-dev"
-    }
-  ],
   "kv_namespaces": [
     {
       "binding": "CACHE",
       "id": "00000000000000000000000000000000"
     }
   ],
-  "queues": {
-    "producers": [
-      {
-        "binding": "ANALYSIS_QUEUE",
-        "queue": "phishlens-analysis-dev"
-      }
-    ]
-  },
   "env": {
     "staging": {
       "name": "phishlens-api-staging",
       "vars": {
         "ENVIRONMENT": "staging",
+        "INFERENCE_URL": "https://phishlens-69my.onrender.com",
         "ALLOWED_ORIGIN": "https://phishlens-staging.pages.dev"
       },
       "d1_databases": [
         {
           "binding": "DB",
           "database_name": "phishlens-db-staging",
-          "database_id": "00000000-0000-0000-0000-000000000000",
+          "database_id": "98ea3ee5-7d87-4ca7-914c-5173ece101b3",
           "migrations_dir": "../../migrations/d1"
-        }
-      ],
-      "r2_buckets": [
-        {
-          "binding": "REPORTS_BUCKET",
-          "bucket_name": "phishlens-reports-staging"
         }
       ],
       "kv_namespaces": [
         {
           "binding": "CACHE",
-          "id": "00000000-0000-0000-0000-000000000000"
+          "id": "c7cc144f402f43a593960b37d45058c3"
         }
-      ],
-      "queues": {
-        "producers": [
-          {
-            "binding": "ANALYSIS_QUEUE",
-            "queue": "phishlens-analysis-staging"
-          }
-        ]
-      }
+      ]
     },
     "production": {
       "vars": {

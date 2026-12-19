@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { apiUrl } from "../lib/api";
 
 interface QRPayload {
   payload: string;
@@ -21,7 +22,7 @@ export function QRScannerPage() {
     const form = new FormData();
     form.append("file", file);
     try {
-      const res = await fetch("/api/v1/analyze/qr", { method: "POST", body: form });
+      const res = await fetch(apiUrl("/api/v1/analyze/qr"), { method: "POST", body: form });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || data.error || "QR scan failed.");
       setPayloads(data.payloads || []);

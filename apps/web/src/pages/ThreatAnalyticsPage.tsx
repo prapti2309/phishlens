@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { apiUrl } from "../lib/api";
 
 interface AnalyticsData {
   total: number;
@@ -12,7 +13,7 @@ export function ThreatAnalyticsPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch("/api/v1/analytics", { credentials: "include" })
+    fetch(apiUrl("/api/v1/analytics"), { credentials: "include" })
       .then(async (res) => {
         if (res.status === 401) throw new Error("Sign in to view your personal threat analytics.");
         if (!res.ok) throw new Error(`API returned ${res.status}`);

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { PageId } from "../components/Sidebar";
 import { EmptyState, MetricCard, PageHeader, RiskBadge } from "../components/ui";
+import { apiUrl } from "../lib/api";
 
 interface AnalyticsData {
   total: number;
@@ -43,10 +44,10 @@ export function DashboardPage({ onNavigate }: { onNavigate: (page: PageId) => vo
     setAuthError(null);
     try {
       const [aRes, hRes, mRes, infRes] = await Promise.all([
-        fetch("/api/v1/analytics", { credentials: "include" }),
-        fetch("/api/v1/history", { credentials: "include" }),
-        fetch("/api/v1/model/insights"),
-        fetch("/api/health/inference"),
+        fetch(apiUrl("/api/v1/analytics"), { credentials: "include" }),
+        fetch(apiUrl("/api/v1/history"), { credentials: "include" }),
+        fetch(apiUrl("/api/v1/model/insights")),
+        fetch(apiUrl("/api/health/inference")),
       ]);
 
       if (aRes.status === 401 || hRes.status === 401) {

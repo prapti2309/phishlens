@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { MetricCard, PageHeader, RiskBadge } from "../components/ui";
+import { apiUrl } from "../lib/api";
 
 interface EmailUrl {
   url: string;
@@ -45,7 +46,7 @@ export function EmailAnalyzerPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/v1/analyze/email", { method: "POST", body: form });
+      const res = await fetch(apiUrl("/api/v1/analyze/email"), { method: "POST", body: form });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || data.error || "Email analysis failed.");
       setResult(data);

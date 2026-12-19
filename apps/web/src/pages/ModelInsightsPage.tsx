@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { apiUrl } from "../lib/api";
 
 interface ModelInfo {
   model_version: string;
@@ -12,7 +13,7 @@ export function ModelInsightsPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch("/api/v1/model/insights")
+    fetch(apiUrl("/api/v1/model/insights"))
       .then(async (res) => {
         if (!res.ok) throw new Error(`API returned ${res.status}`);
         return res.json();

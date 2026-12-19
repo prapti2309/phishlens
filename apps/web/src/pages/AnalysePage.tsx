@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { MetricCard, PageHeader, RiskBadge } from "../components/ui";
+import { apiUrl } from "../lib/api";
 
 interface PredictResult {
   label: string;
@@ -27,7 +28,7 @@ export function AnalysePage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/v1/analyze/text", {
+      const res = await fetch(apiUrl("/api/v1/analyze/text"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text }),
