@@ -29,7 +29,8 @@
       "vars": {
         "ENVIRONMENT": "staging",
         "INFERENCE_URL": "https://phishlens-69my.onrender.com",
-        "ALLOWED_ORIGIN": "https://phishlens-staging.pages.dev"
+        "ALLOWED_ORIGIN": "https://phishlens-staging.pages.dev",
+        "BETTER_AUTH_URL": "https://phishlens-api-staging.phishlens-api.workers.dev"
       },
       "d1_databases": [
         {

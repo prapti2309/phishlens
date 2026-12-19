@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { AnalysisResultView, type AnalysisResultData } from "../components/AnalysisResultView";
+import { FileDropzone } from "../components/FileDropzone";
 import { apiUrl } from "../lib/api";
 import { authClient } from "../lib/authClient";
 
@@ -141,15 +142,14 @@ export function AnalysePage() {
           </form>
         ) : (
           <form onSubmit={handleAnalyzeFile}>
-            <label className="pl-label" htmlFor="analyse-file">
-              {tab === "email" ? "Upload .eml file (max 5 MB)" : "Upload QR code image (PNG/JPG, max 5 MB)"}
-            </label>
-            <input
+            <FileDropzone
               id="analyse-file"
-              type="file"
               accept={tab === "email" ? ".eml,message/rfc822" : "image/png,image/jpeg,image/webp"}
-              className="pl-input"
-              onChange={(e) => setFile(e.target.files?.[0] || null)}
+              label={tab === "email" ? "Upload .eml file" : "Upload QR code image"}
+              hint={tab === "email" ? "Accepted: .eml (RFC 822) · Max 5 MB" : "Accepted: PNG, JPG, WebP · Max 5 MB"}
+              file={file}
+              onFileChange={setFile}
+              disabled={loading}
             />
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 12 }}>
               <button type="submit" className="pl-btn pl-btn-primary" disabled={loading || !file}>

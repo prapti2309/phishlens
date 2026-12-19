@@ -30,11 +30,12 @@ function RequireAuth({ children }: { children: ReactNode }) {
 }
 
 function AppShell({ children }: { children: ReactNode }) {
+  const [mobileOpen, setMobileOpen] = useState(false);
   return (
     <div className="pl-shell">
-      <Sidebar />
+      <Sidebar mobileOpen={mobileOpen} onCloseMobile={() => setMobileOpen(false)} />
       <div className="pl-main-wrap">
-        <TopBar />
+        <TopBar mobileOpen={mobileOpen} onOpenMobile={() => setMobileOpen(true)} />
         <main className="pl-main">{children}</main>
       </div>
     </div>

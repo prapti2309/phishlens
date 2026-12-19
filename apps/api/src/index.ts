@@ -313,26 +313,32 @@ async function handleAnalyzeText(c: any) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text }),
-      signal: AbortSignal.timeout(10000),
+      signal: AbortSignal.timeout(15000),
     });
     const data = (await resp.json()) as any;
     if (resp.ok && c.env.DB) {
       const u = await requireSessionUser(c).catch(() => null);
       if (u) {
-        await createAnalysisRecord(c.env.DB, u.id, {
-          inputType: "text",
-          inputPreview: text.slice(0, 140),
-          predictedClass: String(data.label || "Unknown"),
-          confidence: Number(data.probability || 0),
-          threatScore: Number(data.combined_score || 0),
-          modelVersion: String(data.model_version || "2.0.0"),
-          analysisResult: JSON.stringify(data),
-          createdAt: new Date().toISOString(),
-        }).catch(() => null);
+        try {
+          await createAnalysisRecord(c.env.DB, u.id, {
+            inputType: "text",
+            inputPreview: text.slice(0, 140),
+            predictedClass: String(data.label || "Unknown"),
+            confidence: Number(data.probability || 0),
+            threatScore: Number(data.combined_score || 0),
+            modelVersion: String(data.model_version || "2.0.0"),
+            analysisResult: JSON.stringify(data),
+            createdAt: new Date().toISOString(),
+          });
+        } catch (err) {
+          console.error("D1 persistence failed:", err instanceof Error ? err.name : "unknown_error");
+          return c.json({ error: "Failed to persist analysis record." }, 500);
+        }
       }
     }
     return c.json(data, resp.status as 200);
-  } catch {
+  } catch (err) {
+    console.error("Inference request failed:", err instanceof Error ? err.name : "unknown_error");
     return c.json({ error: "Inference service unavailable." }, 503);
   }
 }
