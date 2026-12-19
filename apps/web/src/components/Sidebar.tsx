@@ -33,7 +33,8 @@ export function Sidebar({ mobileOpen = false, onCloseMobile }: SidebarProps) {
 
   useEffect(() => {
     onCloseMobile?.();
-  }, [location.pathname, onCloseMobile]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.pathname]);
 
   useEffect(() => {
     if (!mobileOpen) return;

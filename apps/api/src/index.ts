@@ -95,11 +95,38 @@ app.delete("/api/v1/account", async (c) => {
   return c.json({ deleted: true });
 });
 
+function mapAnalysisRow(r: any) {
+  let parsed: Record<string, any> = {};
+  if (typeof r.analysisResult === "string") {
+    try {
+      parsed = JSON.parse(r.analysisResult) || {};
+    } catch {
+      parsed = {};
+    }
+  }
+  return {
+    id: String(r.id),
+    input_preview: r.inputPreview ?? "",
+    method: r.inputType ?? "text",
+    risk_score: Number(r.threatScore ?? parsed.combined_score ?? 0),
+    prediction: r.predictedClass ?? parsed.label ?? "Unknown",
+    probability: Number(r.confidence ?? parsed.probability ?? 0),
+    model_version: r.modelVersion ?? parsed.model_version ?? "2.0.0",
+    created_at: r.createdAt ?? "",
+    risk_band: parsed.risk_band,
+    threshold: parsed.threshold,
+    suspicious_phrases: parsed.suspicious_phrases,
+    extracted_urls: parsed.extracted_urls,
+    signals: parsed.signals ?? parsed.top_features,
+    recommended_action: parsed.recommended_action,
+  };
+}
+
 app.get("/api/v1/history", async (c) => {
   const u = await requireSessionUser(c);
   if (!u || !c.env.DB) return c.json({ error: "Unauthorized" }, 401);
   const rows = await listUserAnalyses(c.env.DB, u.id);
-  return c.json({ items: rows });
+  return c.json({ items: rows.map(mapAnalysisRow) });
 });
 
 app.delete("/api/v1/history/:id", async (c) => {
@@ -116,10 +143,36 @@ app.get("/api/v1/analytics", async (c) => {
   if (!u || !c.env.DB) return c.json({ error: "Unauthorized" }, 401);
   const rows = await listUserAnalyses(c.env.DB, u.id, 500);
   const total = rows.length;
-  const highRisk = rows.filter((r) => r.threatScore > 59).length;
-  const caution = rows.filter((r) => r.threatScore > 29 && r.threatScore <= 59).length;
-  const lowRisk = rows.filter((r) => r.threatScore <= 29).length;
-  return c.json({ total, lowRisk, caution, highRisk });
+  const phishing = rows.filter((r) => {
+    const lbl = String(r.predictedClass || "").toLowerCase();
+    return lbl.includes("phish") || lbl.includes("scam") || Number(r.threatScore ?? 0) >= 60;
+  }).length;
+  const legitimate = total - phishing;
+  const highRisk = rows.filter((r) => Number(r.threatScore ?? 0) >= 60).length;
+  const caution = rows.filter((r) => Number(r.threatScore ?? 0) > 29 && Number(r.threatScore ?? 0) < 60).length;
+  const lowRisk = rows.filter((r) => Number(r.threatScore ?? 0) <= 29).length;
+  const by_method: Record<string, number> = { text: 0, email: 0, qr: 0 };
+  const dateCounts = new Map<string, number>();
+  for (const r of rows) {
+    const m = String(r.inputType || "text").toLowerCase();
+    by_method[m] = (by_method[m] ?? 0) + 1;
+    const day = String(r.createdAt || "").slice(0, 10);
+    if (day) dateCounts.set(day, (dateCounts.get(day) ?? 0) + 1);
+  }
+  const timeline = Array.from(dateCounts.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, count]) => ({ date, count }));
+  return c.json({
+    total,
+    phishing,
+    legitimate,
+    high_risk_count: highRisk,
+    by_method,
+    timeline,
+    lowRisk,
+    caution,
+    highRisk,
+  });
 });
 
 app.post("/api/v1/feedback", async (c) => {

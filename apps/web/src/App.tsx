@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { Sidebar } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
@@ -31,9 +31,10 @@ function RequireAuth({ children }: { children: ReactNode }) {
 
 function AppShell({ children }: { children: ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const closeMobile = useCallback(() => setMobileOpen(false), []);
   return (
     <div className="pl-shell">
-      <Sidebar mobileOpen={mobileOpen} onCloseMobile={() => setMobileOpen(false)} />
+      <Sidebar mobileOpen={mobileOpen} onCloseMobile={closeMobile} />
       <div className="pl-main-wrap">
         <TopBar mobileOpen={mobileOpen} onOpenMobile={() => setMobileOpen(true)} />
         <main className="pl-main">{children}</main>

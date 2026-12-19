@@ -8,7 +8,10 @@ type AnalysisTab = "text" | "email" | "qr";
 
 export function AnalysePage() {
   const { data: session } = authClient.useSession();
-  const [tab, setTab] = useState<AnalysisTab>("text");
+  const [tab, setTab] = useState<AnalysisTab>(() => {
+    const saved = localStorage.getItem("phishlens_default_tab");
+    return saved === "email" || saved === "qr" ? saved : "text";
+  });
   const [text, setText] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
